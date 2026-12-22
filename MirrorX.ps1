@@ -174,7 +174,7 @@ function Update-MirrorStatus {
     $path = Get-UxPlayPath
     if ($path) {
         Set-MirrorStatus "Qabul qiluvchi o'rnatilgan — ishga tushirishga tayyor" '#48D6A0'
-        $installButton.Content = 'Qayta o‘rnatish / yangilash'
+        $installButton.Content = "Qayta ornатish / yangilash"
         $openButton.IsEnabled = $true
     } else {
         Set-MirrorStatus "Qabul qiluvchi hali o'rnatilmagan" '#F1B95B'
@@ -209,8 +209,8 @@ $installButton.Add_Click({
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/jorjanion/uxplay-desktop/releases/latest' -Headers @{ 'User-Agent' = 'MirrorX-Setup' }
         $asset = $release.assets | Where-Object { $_.name -eq 'UxPlayDesktop-Setup-x64.exe' } | Select-Object -First 1
-        if (-not $asset) { throw 'Rasmiy x64 o‘rnatish fayli topilmadi.' }
-        if (-not $asset.digest -or -not $asset.digest.StartsWith('sha256:')) { throw 'GitHub SHA-256 nazorat qiymati mavjud emas; yuklash to‘xtatildi.' }
+        if (-not $asset) { throw "Rasmiy x64 o`rnatish fayli topilmadi." }
+        if (-not $asset.digest -or -not $asset.digest.StartsWith('sha256:')) { throw "GitHub SHA-256 nazorat qiymati mavjud emas; yuklash to`xtatildi." }
         Set-MirrorStatus "O'rnatuvchi yuklanmoqda..." '#A99CFF'
         [System.Windows.Forms.Application]::DoEvents()
         Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $tempInstaller -UseBasicParsing
@@ -218,7 +218,7 @@ $installButton.Add_Click({
         [System.Windows.Forms.Application]::DoEvents()
         $actualHash = (Get-FileHash -LiteralPath $tempInstaller -Algorithm SHA256).Hash.ToLowerInvariant()
         $expectedHash = ($asset.digest -replace '^sha256:', '').ToLowerInvariant()
-        if ($actualHash -ne $expectedHash) { throw 'SHA-256 tekshiruvi muvaffaqiyatsiz. Fayl o‘rnatilmadi.' }
+        if ($actualHash -ne $expectedHash) { throw "SHA-256 tekshiruvi muvaffaqiyatsiz. Fayl o`rnatilmadi." }
         Set-MirrorStatus "O'rnatish oynasi ochilmoqda — Windows ruxsat so'rashi mumkin" '#F1B95B'
         [System.Windows.Forms.Application]::DoEvents()
         Start-Process -FilePath $tempInstaller -Wait
