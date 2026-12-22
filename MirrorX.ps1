@@ -174,7 +174,7 @@ function Update-MirrorStatus {
     $path = Get-UxPlayPath
     if ($path) {
         Set-MirrorStatus "Qabul qiluvchi o'rnatilgan — ishga tushirishga tayyor" '#48D6A0'
-        $installButton.Content = "Qayta ornатish / yangilash"
+        $installButton.Content = "Qayta o'rnatish / yangilash"
         $openButton.IsEnabled = $true
     } else {
         Set-MirrorStatus "Qabul qiluvchi hali o'rnatilmagan" '#F1B95B'
