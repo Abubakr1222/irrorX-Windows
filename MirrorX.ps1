@@ -147,6 +147,7 @@ Add-Type -AssemblyName System.Windows.Forms
 
 $reader = New-Object System.Xml.XmlNodeReader $xaml
 $window = [Windows.Markup.XamlReader]::Load($reader)
+
 $statusText = $window.FindName('StatusText')
 $statusDot = $window.FindName('StatusDot')
 $openButton = $window.FindName('OpenReceiverButton')
@@ -155,108 +156,149 @@ $stopButton = $window.FindName('StopReceiverButton')
 
 function Get-UxPlayPath {
     $candidates = @()
-    if ($env:ProgramFiles) { $candidates += (Join-Path $env:ProgramFiles 'UxPlayDesktop\UxPlayDesktop.exe') }
-    if (${env:ProgramFiles(x86)}) { $candidates += (Join-Path ${env:ProgramFiles(x86)} 'UxPlayDesktop\UxPlayDesktop.exe') }
-    if ($env:LOCALAPPDATA) { $candidates += (Join-Path $env:LOCALAPPDATA 'Programs\UxPlayDesktop\UxPlayDesktop.exe') }
-    foreach ($path in $candidates) {
-        if (Test-Path -LiteralPath $path) { return $path }
+    if ($env:ProgramFiles) {
+        $candidates += (Join-Path $env:ProgramFiles 'UxPlayDesktop\UxPlayDesktop.exe')
     }
+    $programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+    if ($programFilesX86) {
+        $candidates += (Join-Path $programFilesX86 'UxPlayDesktop\UxPlayDesktop.exe')
+    }
+    if ($env:LOCALAPPDATA) {
+        $candidates += (Join-Path $env:LOCALAPPDATA 'Programs\UxPlayDesktop\UxPlayDesktop.exe')
+    }
+
+    foreach ($candidate in $candidates) {
+        if (Test-Path -LiteralPath $candidate) {
+            return $candidate
+        }
+    }
+
     return $null
 }
 
 function Set-MirrorStatus {
-    param([string]$Message, [string]$Color = '#F1B95B')
+    param(
+        [string]$Message,
+        [string]$Color = '#F1B95B'
+    )
+
     $statusText.Text = $Message
     $statusDot.Fill = [System.Windows.Media.BrushConverter]::new().ConvertFromString($Color)
 }
 
 function Update-MirrorStatus {
-    $path = Get-UxPlayPath
-    if ($path) {
-        Set-MirrorStatus "Qabul qiluvchi o'rnatilgan — ishga tushirishga tayyor" '#48D6A0'
+    $receiverPath = Get-UxPlayPath
+
+    if ($receiverPath) {
+        Set-MirrorStatus "Qabul qiluvchi o'rnatilgan - ishga tushirishga tayyor" '#48D6A0'
         $installButton.Content = "Qayta o'rnatish / yangilash"
         $openButton.IsEnabled = $true
-    } else {
+    }
+    else {
         Set-MirrorStatus "Qabul qiluvchi hali o'rnatilmagan" '#F1B95B'
         $installButton.Content = "Qabul qiluvchini o'rnatish"
         $openButton.IsEnabled = $false
     }
 }
 
-$openButton.Add_Click({
+# Event handlers are declared separately and attached as delegates.
+$openHandler = {
     try {
-        $path = Get-UxPlayPath
-        if (-not $path) {
+        $receiverPath = Get-UxPlayPath
+        if (-not $receiverPath) {
             [System.Windows.MessageBox]::Show("Avval 'Qabul qiluvchini o'rnatish' tugmasini bosing.", 'MirrorX', [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
             return
         }
+
         Set-MirrorStatus "UxPlay Desktop ishga tushirilmoqda..." '#A99CFF'
-        Start-Process -FilePath $path
-        Set-MirrorStatus "UxPlay ochildi — ichidan Start AirPlay Server ni bosing" '#48D6A0'
-    } catch {
+        Start-Process -FilePath $receiverPath
+        Set-MirrorStatus "UxPlay ochildi - ichidan Start AirPlay Server ni bosing" '#48D6A0'
+    }
+    catch {
         Set-MirrorStatus "Dastur ochilmadi" '#F07178'
         [System.Windows.MessageBox]::Show($_.Exception.Message, 'MirrorX xatoligi', [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error) | Out-Null
     }
-})
+}.GetNewClosure()
+$openButton.Add_Click([System.Windows.RoutedEventHandler]$openHandler)
 
-$installButton.Add_Click({
+$installHandler = {
     $installButton.IsEnabled = $false
     $openButton.IsEnabled = $false
     $tempInstaller = Join-Path $env:TEMP 'UxPlayDesktop-Setup-x64.exe'
+
     try {
-        Set-MirrorStatus 'Checking the official installer...' '#A99CFF'
+        Set-MirrorStatus "Rasmiy o'rnatuvchi topilmoqda..." '#A99CFF'
         [System.Windows.Forms.Application]::DoEvents()
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/jorjanion/uxplay-desktop/releases/latest' -Headers @{ 'User-Agent' = 'MirrorX-Setup' }
         $asset = $release.assets | Where-Object { $_.name -eq 'UxPlayDesktop-Setup-x64.exe' } | Select-Object -First 1
-        if (-not $asset) { throw 'The official x64 installer was not found.' }
-        if (-not $asset.digest -or -not $asset.digest.StartsWith('sha256:')) { throw 'The GitHub SHA-256 digest is unavailable.' }
-        Set-MirrorStatus 'Downloading the installer...' '#A99CFF'
+
+        if (-not $asset) {
+            throw 'Rasmiy x64 o''rnatuvchi fayl topilmadi.'
+        }
+        if (-not $asset.digest -or -not $asset.digest.StartsWith('sha256:')) {
+            throw 'GitHub SHA-256 tekshiruv qiymati mavjud emas.'
+        }
+
+        Set-MirrorStatus "O'rnatuvchi yuklanmoqda..." '#A99CFF'
         [System.Windows.Forms.Application]::DoEvents()
         Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $tempInstaller -UseBasicParsing
-        Set-MirrorStatus 'Verifying the downloaded file...' '#A99CFF'
+
+        Set-MirrorStatus "Yuklangan fayl tekshirilmoqda..." '#A99CFF'
         [System.Windows.Forms.Application]::DoEvents()
         $actualHash = (Get-FileHash -LiteralPath $tempInstaller -Algorithm SHA256).Hash.ToLowerInvariant()
         $expectedHash = ($asset.digest -replace '^sha256:', '').ToLowerInvariant()
-        if ($actualHash -ne $expectedHash) { throw 'SHA-256 verification failed. The installer was not run.' }
-        Set-MirrorStatus 'Opening the installer. Windows may ask for permission.' '#F1B95B'
+
+        if ($actualHash -ne $expectedHash) {
+            throw 'SHA-256 tekshiruvi muvaffaqiyatsiz. Fayl ishga tushirilmadi.'
+        }
+
+        Set-MirrorStatus "O'rnatish oynasi ochilmoqda. Windows ruxsat so'rashi mumkin." '#F1B95B'
         [System.Windows.Forms.Application]::DoEvents()
         Start-Process -FilePath $tempInstaller -Wait
         Start-Sleep -Seconds 2
-        $path = Get-UxPlayPath
-        if ($path) {
-            Set-MirrorStatus 'Installed. Opening the receiver...' '#48D6A0'
-            Start-Process -FilePath $path
-        } else {
-            Set-MirrorStatus 'Installer finished. Open UxPlay Desktop from the Start menu.' '#F1B95B'
-            [System.Windows.MessageBox]::Show('Installation finished. Open UxPlay Desktop from the Start menu.', 'MirrorX', [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
+
+        $receiverPath = Get-UxPlayPath
+        if ($receiverPath) {
+            Set-MirrorStatus "O'rnatildi - qabul qiluvchi ochilmoqda..." '#48D6A0'
+            Start-Process -FilePath $receiverPath
+        }
+        else {
+            Set-MirrorStatus "O'rnatish yakunlandi. UxPlay Desktop Start menyusida bo'lishi kerak." '#F1B95B'
+            [System.Windows.MessageBox]::Show("O'rnatish oynasi yopildi. UxPlay Desktop dasturini Start menyusidan oching.", 'MirrorX', [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
         }
     }
     catch {
-        Set-MirrorStatus 'Installation failed' '#F07178'
-        $details = 'Installation failed: ' + $_.Exception.Message
-        [System.Windows.MessageBox]::Show($details, 'MirrorX Error', [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error) | Out-Null
+        Set-MirrorStatus "O'rnatish amalga oshmadi" '#F07178'
+        $details = "O'rnatish amalga oshmadi: " + $_.Exception.Message
+        [System.Windows.MessageBox]::Show($details, 'MirrorX xatoligi', [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error) | Out-Null
     }
     finally {
-        if (Test-Path -LiteralPath $tempInstaller) { Remove-Item -LiteralPath $tempInstaller -Force -ErrorAction SilentlyContinue }
+        if (Test-Path -LiteralPath $tempInstaller) {
+            Remove-Item -LiteralPath $tempInstaller -Force -ErrorAction SilentlyContinue
+        }
         $installButton.IsEnabled = $true
         Update-MirrorStatus
     }
-})
+}.GetNewClosure()
+$installButton.Add_Click([System.Windows.RoutedEventHandler]$installHandler)
 
-$stopButton.Add_Click({
+$stopHandler = {
     try {
         $receiver = Get-Process -Name 'UxPlayDesktop' -ErrorAction SilentlyContinue
         if ($receiver) {
             $receiver | Stop-Process -Force
             Set-MirrorStatus "Qabul qiluvchi yopildi" '#F1B95B'
-        } else {
+        }
+        else {
             Set-MirrorStatus "Qabul qiluvchi hozir ishlamayapti" '#8997B0'
         }
-    } catch {
+    }
+    catch {
         [System.Windows.MessageBox]::Show($_.Exception.Message, 'MirrorX xatoligi', [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error) | Out-Null
     }
-})
+}.GetNewClosure()
+$stopButton.Add_Click([System.Windows.RoutedEventHandler]$stopHandler)
 
 Update-MirrorStatus
 $null = $window.ShowDialog()
