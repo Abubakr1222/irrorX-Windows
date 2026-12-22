@@ -204,37 +204,40 @@ $installButton.Add_Click({
     $openButton.IsEnabled = $false
     $tempInstaller = Join-Path $env:TEMP 'UxPlayDesktop-Setup-x64.exe'
     try {
-        Set-MirrorStatus "Rasmiy o'rnatuvchi topilmoqda..." '#A99CFF'
+        Set-MirrorStatus 'Checking the official installer...' '#A99CFF'
         [System.Windows.Forms.Application]::DoEvents()
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/jorjanion/uxplay-desktop/releases/latest' -Headers @{ 'User-Agent' = 'MirrorX-Setup' }
         $asset = $release.assets | Where-Object { $_.name -eq 'UxPlayDesktop-Setup-x64.exe' } | Select-Object -First 1
-        if (-not $asset) { throw "Rasmiy x64 o`rnatish fayli topilmadi." }
-        if (-not $asset.digest -or -not $asset.digest.StartsWith('sha256:')) { throw "GitHub SHA-256 nazorat qiymati mavjud emas; yuklash to`xtatildi." }
-        Set-MirrorStatus "O'rnatuvchi yuklanmoqda..." '#A99CFF'
+        if (-not $asset) { throw 'The official x64 installer was not found.' }
+        if (-not $asset.digest -or -not $asset.digest.StartsWith('sha256:')) { throw 'The GitHub SHA-256 digest is unavailable.' }
+        Set-MirrorStatus 'Downloading the installer...' '#A99CFF'
         [System.Windows.Forms.Application]::DoEvents()
         Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $tempInstaller -UseBasicParsing
-        Set-MirrorStatus "Yuklangan fayl tekshirilmoqda..." '#A99CFF'
+        Set-MirrorStatus 'Verifying the downloaded file...' '#A99CFF'
         [System.Windows.Forms.Application]::DoEvents()
         $actualHash = (Get-FileHash -LiteralPath $tempInstaller -Algorithm SHA256).Hash.ToLowerInvariant()
         $expectedHash = ($asset.digest -replace '^sha256:', '').ToLowerInvariant()
-        if ($actualHash -ne $expectedHash) { throw "SHA-256 tekshiruvi muvaffaqiyatsiz. Fayl o`rnatilmadi." }
-        Set-MirrorStatus "O'rnatish oynasi ochilmoqda — Windows ruxsat so'rashi mumkin" '#F1B95B'
+        if ($actualHash -ne $expectedHash) { throw 'SHA-256 verification failed. The installer was not run.' }
+        Set-MirrorStatus 'Opening the installer. Windows may ask for permission.' '#F1B95B'
         [System.Windows.Forms.Application]::DoEvents()
         Start-Process -FilePath $tempInstaller -Wait
         Start-Sleep -Seconds 2
         $path = Get-UxPlayPath
         if ($path) {
-            Set-MirrorStatus "O'rnatildi — qabul qiluvchini ochishingiz mumkin" '#48D6A0'
+            Set-MirrorStatus 'Installed. Opening the receiver...' '#48D6A0'
             Start-Process -FilePath $path
         } else {
-            Set-MirrorStatus "O'rnatish yakunlandi. Start menyudan UxPlay Desktop'ni oching." '#F1B95B'
-            [System.Windows.MessageBox]::Show("O'rnatish oynasi yopildi. UxPlay Desktop dasturini Start menyusidan oching.", 'MirrorX', [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
+            Set-MirrorStatus 'Installer finished. Open UxPlay Desktop from the Start menu.' '#F1B95B'
+            [System.Windows.MessageBox]::Show('Installation finished. Open UxPlay Desktop from the Start menu.', 'MirrorX', [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
         }
-    } catch {
-        Set-MirrorStatus "O'rnatish amalga oshmadi" '#F07178'
-        [System.Windows.MessageBox]::Show("O'rnatish amalga oshmadi:`n`n$($_.Exception.Message)`n`nInternet aloqasini tekshirib qayta urinib ko'ring.", 'MirrorX xatoligi', [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error) | Out-Null
-    } finally {
+    }
+    catch {
+        Set-MirrorStatus 'Installation failed' '#F07178'
+        $details = 'Installation failed: ' + $_.Exception.Message
+        [System.Windows.MessageBox]::Show($details, 'MirrorX Error', [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error) | Out-Null
+    }
+    finally {
         if (Test-Path -LiteralPath $tempInstaller) { Remove-Item -LiteralPath $tempInstaller -Force -ErrorAction SilentlyContinue }
         $installButton.IsEnabled = $true
         Update-MirrorStatus
