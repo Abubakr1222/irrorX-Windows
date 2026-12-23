@@ -31,3 +31,24 @@ AirPlay simsiz protokol bo'lgani uchun mutlaqo nol kechikish yoki hech qachon qo
 MirrorX launcher kodi MIT litsenziyasi ostida taqdim etiladi.
 
 AirPlay qabul qiluvchi dvijok: [UxPlay Desktop](https://github.com/jorjanion/uxplay-desktop), GPL-3.0. Dastur muallifi va litsenziya shartlari asl loyihaning sahifasida ko'rsatilgan. MirrorX uni alohida rasmiy installer orqali o'rnatadi; upstream dastur fayllari o'zgartirilmaydi.
+
+## Tasvir sakrasa: yengil rejim
+
+Agar AirPlay tasviri va ovozi birga uzilib qolsa, avval quyidagi rejimni sinab ko'ring:
+
+1. UxPlay Desktop va MirrorX'ni yoping.
+2. Repozitoriyadagi `Enable-Smooth-Mode.bat` faylini ishga tushiring.
+3. Skript UxPlay sozlamalarining zaxira nusxasini yaratadi va quyidagilarni qo'llaydi:
+   - 1280×720 ruxsat;
+   - maksimal 30 FPS;
+   - H.265 o'chirilgan;
+   - D3D11 video chiqishi saqlanadi;
+   - ovoz yoqilgan qoladi.
+4. UxPlay Desktop qayta ochilgach, `Start AirPlay Server` tugmasini bosing va iPhone'dan qayta ulang.
+5. Skript Wi-Fi ma'lumotlari va routerga ping/packet loss natijasini ham ko'rsatadi.
+
+**Nega?** UxPlay Desktop'ning `High Quality Cinema` profili manba kodida 3840×2160, 60 FPS va H.265'ni so'raydi. Bu ayrim kompyuter va Wi-Fi tarmoqlariga og'irlik qilishi mumkin. Yengil rejim esa tasvir sifatini pasaytirib, dekodlash va tarmoq yukini kamaytirishga urinadi.
+
+Asl sozlamalarga qaytish uchun `Restore-Original-Settings.bat` faylini ishga tushiring. Har ikkala skript ham avval UxPlay Desktop'ni yopishni so'raydi.
+
+Bu o'zgarish mutlaqo uzilmaslikni kafolatlamaydi. Agar audio ham tasvir bilan birga uzilsa, routerga ping yo'qolishi, Wi-Fi signal va band kanal ham muhim bo'lishi mumkin. Eng yaxshi holatda kompyuterni routerga Ethernet kabel bilan, iPhone'ni esa shu routerning 5 GHz Wi-Fi tarmog'iga ulang.
